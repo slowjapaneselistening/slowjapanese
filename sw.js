@@ -1,4 +1,4 @@
-const CACHE_NAME = 'polyglot-flashcards-cache-v3';
+const CACHE_NAME = 'polyglot-flashcards-cache-v4';
 const urlsToCache = [
   './',
   './index.html',
@@ -32,6 +32,10 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) {
+    return;
+  }
   event.respondWith(
     caches.match(event.request)
       .then(response => {

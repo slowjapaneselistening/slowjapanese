@@ -409,3 +409,7 @@ main { width: 100%; max-width: 600px; }
     justify-content: center;
     gap: 8px;
 }
+#anki-deck-panel.anki-drop-active {
+    border: 2px dashed #D2691E;
+    background-color: #fff3e0;
+}

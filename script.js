@@ -78,6 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mediaBlobUrlCache = new Map();
     const ANKI_DB_NAME = 'PolyglotAnkiDecksDB';
     const ANKI_DB_VERSION = 1;
+    const GDRIVE_API_KEY = 'AIzaSyBkYiBemEAHLSiOgkbswFjpBycXcCaxzpY';
 
     // --- SRS Configuration ---
     const srsIntervals = [1, 3, 7, 14, 30, 90, 180, 365];
@@ -117,6 +118,9 @@ document.addEventListener('DOMContentLoaded', () => {
         ankiNoDeckSelected: { ja: 'デッキがありません', en: 'No decks imported', vi: 'Chưa có bộ thẻ nào' },
         ankiEmptyGuide: { ja: 'Ankiデッキ（.apkg）を読み込むと、ここでフラッシュカード・音声再生・SRS復習・クイズが使えます。', en: 'Import an Anki deck (.apkg) to study with flashcards, audio, SRS review, and quizzes.', vi: 'Nhập bộ thẻ Anki (.apkg) để học bằng flashcard, âm thanh, ôn tập SRS và trắc nghiệm.' },
         ankiLoading: { ja: '読み込み中...', en: 'Loading...', vi: 'Đang tải...' },
+        ankiDownloading: { ja: 'デッキをダウンロードして読み込み中...', en: 'Downloading & importing deck...', vi: 'Đang tải và nhập bộ thẻ...' },
+        ankiAlreadyImported: { ja: '保存済みのデッキ「{name}」を開きました！', en: 'Opened saved deck "{name}"!', vi: 'Đã mở bộ thẻ đã lưu "{name}"!' },
+        ankiInvalidFile: { ja: '.apkgファイルを選択してください。', en: 'Please select an .apkg file.', vi: 'Vui lòng chọn tệp .apkg.' },
         ankiImportSuccess: { ja: '「{name}」（{count}枚）を読み込みました！', en: 'Imported "{name}" ({count} cards)!', vi: 'Đã nhập "{name}" ({count} thẻ)!' },
         ankiImportError: { ja: '読み込みに失敗しました: {error}', en: 'Import failed: {error}', vi: 'Nhập thất bại: {error}' },
         ankiConfirmDelete: { ja: 'デッキ「{name}」を削除してもよろしいですか？', en: 'Delete deck "{name}"?', vi: 'Xóa bộ thẻ "{name}"?' },
@@ -382,7 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return 'application/octet-stream';
     }
 
-    async function parseApkgFile(file) {
+    async function parseApkgFile(file, options = {}) {
         if (typeof JSZip !== 'function') {
             throw new Error('JSZip library is not loaded.');
         }
@@ -588,7 +592,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const deck = {
             id: deckId,
-            name: deckName,
+            name: options.overrideName || deckName,
+            sourceFileId: options.sourceFileId || null,
             deckType: detectedDeckType,
             importedAt: Date.now(),
             cardCount: cards.length,
@@ -596,6 +601,77 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         return { deck, mediaEntries };
+    }
+
+    async function importAnkiFromUrlParams() {
+        const params = new URLSearchParams(window.location.search);
+        const ankiId = (params.get('ankiId') || '').trim();
+        const ankiUrl = (params.get('ankiUrl') || '').trim();
+        const ankiName = (params.get('ankiName') || '').trim();
+        if (!ankiId && !ankiUrl) return false;
+
+        learningMode = 'anki';
+        saveData();
+        initStudyScreen();
+
+        // Check if already imported
+        if (ankiId) {
+            const existing = ankiDecks.find(d => d.sourceFileId === ankiId);
+            if (existing) {
+                activeAnkiDeckId = existing.id;
+                localStorage.setItem('activeAnkiDeckId', activeAnkiDeckId);
+                selectedCategories = [];
+                renderAnkiDeckSelector();
+                updateDisplayList();
+                renderCategoryFilter();
+                renderCard();
+                showAnkiStatus(uiStrings.ankiAlreadyImported[currentUiLang].replace('{name}', existing.name), false);
+                try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+                return true;
+            }
+        }
+
+        const downloadUrl = ankiId
+            ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(ankiId)}?alt=media&key=${GDRIVE_API_KEY}`
+            : ankiUrl;
+
+        ankiImportButton.disabled = true;
+        showAnkiStatus(uiStrings.ankiDownloading[currentUiLang], false);
+
+        try {
+            const res = await fetch(downloadUrl);
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+            const blob = await res.blob();
+            blob.name = ankiName ? `${ankiName}.apkg` : 'deck.apkg';
+            const { deck, mediaEntries } = await parseApkgFile(blob, {
+                sourceFileId: ankiId || null,
+                overrideName: ankiName || ''
+            });
+            await saveAnkiDeckToDB(deck, mediaEntries);
+            ankiDecks.unshift(deck);
+            activeAnkiDeckId = deck.id;
+            localStorage.setItem('activeAnkiDeckId', activeAnkiDeckId);
+            selectedCategories = [];
+            renderAnkiDeckSelector();
+            updateDisplayList();
+            renderCategoryFilter();
+            renderCard();
+            showAnkiStatus(
+                uiStrings.ankiImportSuccess[currentUiLang]
+                    .replace('{name}', deck.name)
+                    .replace('{count}', deck.cards.length),
+                false
+            );
+            try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+        } catch (err) {
+            console.error('Auto Anki import failed:', err);
+            showAnkiStatus(uiStrings.ankiImportError[currentUiLang].replace('{error}', err.message || String(err)), true);
+        } finally {
+            ankiImportButton.disabled = false;
+        }
+        return true;
     }
 
     function showAnkiStatus(message, isError) {
@@ -634,8 +710,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function handleAnkiFileImport(fileList) {
-        const files = Array.from(fileList || []).filter(f => /\.apkg$/i.test(f.name));
-        if (files.length === 0) return;
+        const allFiles = Array.from(fileList || []);
+        if (allFiles.length === 0) return;
+        const files = allFiles.filter(f => /\.apkg$/i.test(f.name));
+        if (files.length === 0) {
+            showAnkiStatus(uiStrings.ankiInvalidFile[currentUiLang], true);
+            ankiFileInput.value = '';
+            return;
+        }
 
         ankiImportButton.disabled = true;
         showAnkiStatus(uiStrings.ankiLoading[currentUiLang], false);
@@ -811,6 +893,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const savedUiLang = localStorage.getItem('uiLanguage');
         if (savedUiLang) { currentUiLang = savedUiLang; }
+        const importedFromUrl = await importAnkiFromUrlParams();
+        if (importedFromUrl) return;
         const savedMode = localStorage.getItem('learningMode');
         if (savedMode === 'anki') {
             learningMode = 'anki';
@@ -1319,6 +1403,26 @@ document.addEventListener('DOMContentLoaded', () => {
             renderCard();
         });
         ankiDeleteDeckButton.addEventListener('click', handleAnkiDeckDelete);
+        ['dragenter', 'dragover'].forEach(evtName => {
+            document.body.addEventListener(evtName, (e) => {
+                if (!isAnkiMode()) return;
+                e.preventDefault();
+                ankiDeckPanel.classList.add('anki-drop-active');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evtName => {
+            document.body.addEventListener(evtName, (e) => {
+                if (!isAnkiMode()) return;
+                e.preventDefault();
+                ankiDeckPanel.classList.remove('anki-drop-active');
+            });
+        });
+        document.body.addEventListener('drop', (e) => {
+            if (!isAnkiMode()) return;
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleAnkiFileImport(e.dataTransfer.files);
+            }
+        });
         startSrsReviewButton.addEventListener('click', startSrsReview);
         startQuizButton.addEventListener('click', showQuizMode);
         exitReviewButton.addEventListener('click', () => { if (quizTimerId) { clearTimeout(quizTimerId); quizTimerId = null; } stopActiveAudio(); saveData(); showStudyScreen(); });
