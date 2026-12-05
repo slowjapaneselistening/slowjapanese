@@ -1,8 +1,9 @@
-const CACHE_NAME = 'polyglot-flashcards-cache-v4';
+const CACHE_NAME = 'slow-japanese-study-v5';
 const urlsToCache = [
   './',
   './index.html',
   './style.css',
+  './i18n.js',
   './script.js',
   './manifest.json',
   './words.json',
@@ -17,9 +18,7 @@ self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => {
-        return cache.addAll(urlsToCache);
-      })
+      .then(cache => cache.addAll(urlsToCache))
   );
 });
 
@@ -36,13 +35,16 @@ self.addEventListener('fetch', event => {
   if (reqUrl.origin !== self.location.origin) {
     return;
   }
+  // Network-first so updates are always reflected immediately when online; fall back to cache when offline
   event.respondWith(
-    caches.match(event.request)
-      .then(response => {
-        if (response) {
-          return response;
+    fetch(event.request)
+      .then(networkRes => {
+        if (networkRes && networkRes.status === 200 && event.request.method === 'GET') {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
         }
-        return fetch(event.request);
+        return networkRes;
       })
+      .catch(() => caches.match(event.request))
   );
 });

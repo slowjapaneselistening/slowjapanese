@@ -1,10 +1,10 @@
 {
-  "name": "多言語学習アプリ",
-  "short_name": "単語帳",
+  "name": "Slow Japanese Listening - Study App",
+  "short_name": "Slow Japanese",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f5f5dc",
-  "theme_color": "#8B4513",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
   "icons": [
     {
       "src": "icon-192.png",

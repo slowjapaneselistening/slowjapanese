@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const modeButtons = document.querySelectorAll('.mode-button');
     const changeModeButton = document.getElementById('change-mode-button');
     const langSelect = document.getElementById('lang-select');
+    const homeLangSelect = document.getElementById('home-lang-select');
+    const reviewStarter = document.getElementById('review-starter');
     const cardContainer = document.getElementById('flashcard-container');
     const categoryFilterButton = document.getElementById('category-filter-button');
     const categoryFilterList = document.getElementById('category-filter-list');
@@ -73,6 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Anki State ---
     let ankiDecks = [];
     let activeAnkiDeckId = null;
+    let ankiAnswerRevealed = false;
     let sqlJsPromise = null;
     let activeAudioPlayer = null;
     const mediaBlobUrlCache = new Map();
@@ -160,6 +163,47 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // --- General Functions ---
+    function t(key) {
+        const dict = window.APP_I18N || {};
+        if (dict[currentUiLang] && dict[currentUiLang][key] !== undefined) return dict[currentUiLang][key];
+        if (uiStrings[key] && uiStrings[key][currentUiLang] !== undefined) return uiStrings[key][currentUiLang];
+        if (dict.en && dict.en[key] !== undefined) return dict.en[key];
+        if (uiStrings[key] && uiStrings[key].en !== undefined) return uiStrings[key].en;
+        return '';
+    }
+    function populateLanguageSelectors() {
+        const langs = window.APP_LANGUAGES || [
+            { code: 'ja', label: '🇯🇵 日本語' },
+            { code: 'en', label: '🇬🇧 English' },
+            { code: 'vi', label: '🇻🇳 Tiếng Việt' }
+        ];
+        [langSelect, homeLangSelect].forEach(sel => {
+            if (!sel) return;
+            sel.innerHTML = langs.map(l => `<option value="${l.code}">${l.label}</option>`).join('');
+        });
+    }
+    function normalizeUiLangCode(raw) {
+        if (!raw) return null;
+        const langs = (window.APP_LANGUAGES || []).map(l => l.code);
+        const s = String(raw).trim();
+        if (langs.includes(s)) return s;
+        const lower = s.toLowerCase();
+        if (lower.startsWith('zh-tw') || lower.startsWith('zh-hk') || lower.startsWith('zh-hant')) return 'zh-Hant';
+        if (lower.startsWith('zh')) return 'zh-Hans';
+        const short = lower.split(/[-_]/)[0];
+        if (langs.includes(short)) return short;
+        return null;
+    }
+    function detectInitialUiLanguage() {
+        const params = new URLSearchParams(window.location.search);
+        const fromUrl = normalizeUiLangCode(params.get('lang'));
+        if (fromUrl) return fromUrl;
+        const saved = normalizeUiLangCode(localStorage.getItem('uiLanguage'));
+        if (saved) return saved;
+        const fromBrowser = normalizeUiLangCode(navigator.language || '');
+        if (fromBrowser) return fromBrowser;
+        return 'en';
+    }
     function escapeHtml(str) { if (!str) return ''; return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function saveData() { localStorage.setItem('vietnameseWordList', JSON.stringify(wordList)); localStorage.setItem('wordsDataVersion', WORDS_DATA_VERSION); localStorage.setItem('learningMode', learningMode); localStorage.setItem('uiLanguage', currentUiLang); }
     function shuffleArray(array) { const newArray = [...array]; for (let i = newArray.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[newArray[i], newArray[j]] = [newArray[j], newArray[i]]; } return newArray; }
@@ -625,7 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateDisplayList();
                 renderCategoryFilter();
                 renderCard();
-                showAnkiStatus(uiStrings.ankiAlreadyImported[currentUiLang].replace('{name}', existing.name), false);
+                showAnkiStatus(t('ankiAlreadyImported').replace('{name}', existing.name), false);
                 try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
                 return true;
             }
@@ -636,7 +680,7 @@ document.addEventListener('DOMContentLoaded', () => {
             : ankiUrl;
 
         ankiImportButton.disabled = true;
-        showAnkiStatus(uiStrings.ankiDownloading[currentUiLang], false);
+        showAnkiStatus(t('ankiDownloading'), false);
 
         try {
             const res = await fetch(downloadUrl);
@@ -659,7 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderCategoryFilter();
             renderCard();
             showAnkiStatus(
-                uiStrings.ankiImportSuccess[currentUiLang]
+                t('ankiImportSuccess')
                     .replace('{name}', deck.name)
                     .replace('{count}', deck.cards.length),
                 false
@@ -667,7 +711,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
         } catch (err) {
             console.error('Auto Anki import failed:', err);
-            showAnkiStatus(uiStrings.ankiImportError[currentUiLang].replace('{error}', err.message || String(err)), true);
+            showAnkiStatus(t('ankiImportError').replace('{error}', err.message || String(err)), true);
         } finally {
             ankiImportButton.disabled = false;
         }
@@ -692,7 +736,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ankiDecks.length === 0) {
             const opt = document.createElement('option');
             opt.value = '';
-            opt.textContent = uiStrings.ankiNoDeckSelected[currentUiLang];
+            opt.textContent = t('ankiNoDeckSelected');
             ankiDeckSelect.appendChild(opt);
             ankiDeckSelect.disabled = true;
             ankiDeleteDeckButton.disabled = true;
@@ -714,13 +758,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (allFiles.length === 0) return;
         const files = allFiles.filter(f => /\.apkg$/i.test(f.name));
         if (files.length === 0) {
-            showAnkiStatus(uiStrings.ankiInvalidFile[currentUiLang], true);
+            showAnkiStatus(t('ankiInvalidFile'), true);
             ankiFileInput.value = '';
             return;
         }
 
         ankiImportButton.disabled = true;
-        showAnkiStatus(uiStrings.ankiLoading[currentUiLang], false);
+        showAnkiStatus(t('ankiLoading'), false);
 
         let lastImported = null;
         try {
@@ -739,7 +783,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderCategoryFilter();
                 renderCard();
                 showAnkiStatus(
-                    uiStrings.ankiImportSuccess[currentUiLang]
+                    t('ankiImportSuccess')
                         .replace('{name}', lastImported.name)
                         .replace('{count}', lastImported.cards.length),
                     false
@@ -747,7 +791,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (err) {
             console.error('Anki import failed:', err);
-            showAnkiStatus(uiStrings.ankiImportError[currentUiLang].replace('{error}', err.message || String(err)), true);
+            showAnkiStatus(t('ankiImportError').replace('{error}', err.message || String(err)), true);
         } finally {
             ankiImportButton.disabled = false;
             ankiFileInput.value = '';
@@ -757,7 +801,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function handleAnkiDeckDelete() {
         const deck = getActiveAnkiDeck();
         if (!deck) return;
-        const ok = confirm(uiStrings.ankiConfirmDelete[currentUiLang].replace('{name}', deck.name));
+        const ok = confirm(t('ankiConfirmDelete').replace('{name}', deck.name));
         if (!ok) return;
 
         stopActiveAudio();
@@ -780,14 +824,14 @@ document.addEventListener('DOMContentLoaded', () => {
     function buildAnkiAudioButtonsHtml(card, deckId) {
         if (!card.audioFiles || card.audioFiles.length === 0) {
             if (!card.frontPlain) return '';
-            return `<div class="anki-audio-row"><button type="button" class="anki-audio-btn" data-tts-text="${escapeHtml(card.frontPlain)}" data-tts-lang="ja-JP">${uiStrings.ankiAudioPlay[currentUiLang]}</button></div>`;
+            return `<div class="anki-audio-row"><button type="button" class="anki-audio-btn" data-tts-text="${escapeHtml(card.frontPlain)}" data-tts-lang="ja-JP">${t('ankiAudioPlay')}</button></div>`;
         }
         const btns = card.audioFiles.map((fname, idx) => {
-            let label = uiStrings.ankiAudioPlay[currentUiLang];
+            let label = t('ankiAudioPlay');
             if (card.audioFiles.length >= 2) {
-                if (idx === 0) label = uiStrings.ankiAudioWord[currentUiLang];
-                else if (idx === 1) label = uiStrings.ankiAudioExample[currentUiLang];
-                else label = `${uiStrings.ankiAudioPlay[currentUiLang]} ${idx + 1}`;
+                if (idx === 0) label = t('ankiAudioWord');
+                else if (idx === 1) label = t('ankiAudioExample');
+                else label = `${t('ankiAudioPlay')} ${idx + 1}`;
             }
             return `<button type="button" class="anki-audio-btn" data-deck-id="${escapeHtml(deckId)}" data-audio-file="${escapeHtml(fname)}" data-tts-text="${escapeHtml(idx === 1 ? (card.exampleJpPlain || card.frontPlain) : card.frontPlain)}" data-tts-lang="ja-JP">${label}</button>`;
         }).join('');
@@ -796,17 +840,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- UI/Screen Management ---
     function setUiLanguage(lang) {
-        currentUiLang = lang;
-        langSelect.value = lang;
-        document.documentElement.lang = lang;
+        currentUiLang = normalizeUiLangCode(lang) || 'en';
+        if (langSelect) langSelect.value = currentUiLang;
+        if (homeLangSelect) homeLangSelect.value = currentUiLang;
+        document.documentElement.lang = currentUiLang;
+        document.documentElement.dir = currentUiLang === 'ar' ? 'rtl' : 'ltr';
         document.querySelectorAll('[data-translate-key]').forEach(el => {
             const key = el.dataset.translateKey;
-            if (uiStrings[key] && uiStrings[key][lang]) {
-                el.textContent = uiStrings[key][lang];
+            const val = t(key);
+            if (val) {
+                el.textContent = val;
             }
         });
-        infoButton.title = uiStrings.infoButton[lang];
-        document.querySelector('[data-translate-key-html="infoModalBody"]').innerHTML = uiStrings.infoModalBody[lang];
+        infoButton.title = t('infoButton');
+        document.querySelector('[data-translate-key-html="infoModalBody"]').innerHTML = t('infoModalBody');
         updateControlLabels();
         if (isAnkiMode()) {
             renderAnkiDeckSelector();
@@ -816,17 +863,20 @@ document.addEventListener('DOMContentLoaded', () => {
             renderCard();
         }
     }
-    function setLearningMode(mode) { stopActiveAudio(); learningMode = mode; selectedCategories = []; saveData(); initStudyScreen(); }
+    function setLearningMode(mode) { stopActiveAudio(); learningMode = mode; selectedCategories = []; ankiAnswerRevealed = false; saveData(); initStudyScreen(); }
     function initStudyScreen() {
         const anki = isAnkiMode();
         ankiDeckPanel.classList.toggle('hidden', !anki);
         ankiDisplayToggles.classList.toggle('hidden', !anki);
         normalDisplayToggles.classList.toggle('hidden', anki);
+        if (startQuizButton) startQuizButton.classList.toggle('hidden', anki);
+        if (reviewStarter) reviewStarter.classList.toggle('single-col', anki);
         if (anki) {
             renderAnkiDeckSelector();
         }
         showStudyScreen();
-        langSelect.value = currentUiLang;
+        if (langSelect) langSelect.value = currentUiLang;
+        if (homeLangSelect) homeLangSelect.value = currentUiLang;
         setUiLanguage(currentUiLang);
         updateDisplayList();
         renderCategoryFilter();
@@ -843,7 +893,16 @@ document.addEventListener('DOMContentLoaded', () => {
     function showModeSelectionScreen() { stopActiveAudio(); modeSelectionContainer.classList.remove('hidden'); studyModeWrapper.classList.add('hidden'); setUiLanguage(currentUiLang); }
     function updateControlLabels() {
         if (isAnkiMode()) return;
-        const config = getLangConfig(); const transSuffix = uiStrings.translationSuffix[currentUiLang]; const exSuffix = uiStrings.exampleSuffix[currentUiLang]; document.querySelector('[data-translate-key="mainLang"]').textContent = config.main.name[currentUiLang]; document.querySelector('[data-translate-key="trans1"]').textContent = `${config.trans1.name[currentUiLang]}${transSuffix}`; document.querySelector('[data-translate-key="trans2"]').textContent = `${config.trans2.name[currentUiLang]}${transSuffix}`; document.querySelector('[data-translate-key="mainLangEx"]').textContent = `${config.main.name[currentUiLang]}${exSuffix}`; document.querySelector('[data-translate-key="trans1Ex"]').textContent = `${config.trans1.name[currentUiLang]}${exSuffix}`; document.querySelector('[data-translate-key="trans2Ex"]').textContent = `${config.trans2.name[currentUiLang]}${exSuffix}`;
+        const config = getLangConfig();
+        const uiKey = (currentUiLang === 'ja' || currentUiLang === 'vi') ? currentUiLang : 'en';
+        const transSuffix = t('translationSuffix');
+        const exSuffix = t('exampleSuffix');
+        document.querySelector('[data-translate-key="mainLang"]').textContent = config.main.name[uiKey];
+        document.querySelector('[data-translate-key="trans1"]').textContent = `${config.trans1.name[uiKey]}${transSuffix}`;
+        document.querySelector('[data-translate-key="trans2"]').textContent = `${config.trans2.name[uiKey]}${transSuffix}`;
+        document.querySelector('[data-translate-key="mainLangEx"]').textContent = `${config.main.name[uiKey]}${exSuffix}`;
+        document.querySelector('[data-translate-key="trans1Ex"]').textContent = `${config.trans1.name[uiKey]}${exSuffix}`;
+        document.querySelector('[data-translate-key="trans2Ex"]').textContent = `${config.trans2.name[uiKey]}${exSuffix}`;
     }
 
     // --- Data Management ---
@@ -891,8 +950,8 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (ankiDecks.length > 0) {
             activeAnkiDeckId = ankiDecks[0].id;
         }
-        const savedUiLang = localStorage.getItem('uiLanguage');
-        if (savedUiLang) { currentUiLang = savedUiLang; }
+        populateLanguageSelectors();
+        currentUiLang = detectInitialUiLanguage();
         const importedFromUrl = await importAnkiFromUrlParams();
         if (importedFromUrl) return;
         const savedMode = localStorage.getItem('learningMode');
@@ -923,17 +982,18 @@ document.addEventListener('DOMContentLoaded', () => {
         displayList = shuffleCheckbox.checked ? shuffleArray(filteredList) : filteredList;
         currentIndex = 0;
         nextClickCount = 0;
+        ankiAnswerRevealed = false;
     }
 
     function renderAnkiCard(displayStateOverride) {
         const activeDeck = getActiveAnkiDeck();
         if (!activeDeck) {
-            cardContainer.innerHTML = `<div class="card anki-card"><div class="anki-empty-state"><p>${uiStrings.ankiEmptyGuide[currentUiLang]}</p><button type="button" class="anki-empty-import-btn" id="anki-empty-import-btn">${uiStrings.ankiImportButton[currentUiLang]}</button></div></div>`;
+            cardContainer.innerHTML = `<div class="card anki-card"><div class="anki-empty-state"><p>${escapeHtml(t('ankiEmptyGuide'))}</p><button type="button" class="anki-empty-import-btn" id="anki-empty-import-btn">${escapeHtml(t('ankiImportButton'))}</button></div></div>`;
             cardCounter.textContent = '0 / 0';
             return;
         }
         if (!displayList || displayList.length === 0) {
-            cardContainer.innerHTML = `<p style="text-align: center;">${uiStrings.noWordsMessage[currentUiLang]}</p>`;
+            cardContainer.innerHTML = `<p style="text-align: center;">${escapeHtml(t('noWordsMessage'))}</p>`;
             cardCounter.textContent = '0 / 0';
             return;
         }
@@ -943,10 +1003,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const ds = displayStateOverride || {
             front: ankiToggles.front.checked,
             ruby: ankiToggles.ruby.checked,
-            back: ankiToggles.back.checked,
-            example: ankiToggles.example.checked,
-            grammar: ankiToggles.grammar.checked,
-            romaji: ankiToggles.romaji.checked
+            back: ankiAnswerRevealed || ankiToggles.back.checked,
+            example: ankiAnswerRevealed || ankiToggles.example.checked,
+            grammar: ankiAnswerRevealed || ankiToggles.grammar.checked,
+            romaji: ankiAnswerRevealed || ankiToggles.romaji.checked
         };
         const rubyClass = ds.ruby ? '' : ' hide-ruby';
         const sceneBadgeHtml = card.sceneTitle ? `<div class="anki-meta-row"><span class="anki-scene-badge">${escapeHtml(card.sceneTitle)}</span></div>` : '';
@@ -954,6 +1014,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const frontHtml = ds.front
             ? `<div class="anki-front-jp${rubyClass}">${card.frontHtml || escapeHtml(card.frontPlain)}</div>`
             : '<div style="min-height: 44px;"></div>';
+
+        const hasAnswerContent = Boolean(card.backHtml || card.backPlain || card.exampleJpHtml || card.exampleTargetHtml || card.grammarHtml || card.romajiHtml || card.romajiPlain);
+        const anyAnswerShown = ds.back || ds.example || ds.grammar || ds.romaji;
         const backHtml = (ds.back && (card.backHtml || card.backPlain))
             ? `<div class="anki-back-text">${card.backHtml || escapeHtml(card.backPlain)}</div>`
             : '';
@@ -967,7 +1030,15 @@ document.addEventListener('DOMContentLoaded', () => {
             ? `<div class="anki-romaji-box">${card.romajiHtml || escapeHtml(card.romajiPlain)}</div>`
             : '';
 
-        cardContainer.innerHTML = `<div class="card anki-card">${sceneBadgeHtml}${audioRowHtml}${frontHtml}${backHtml}${exampleHtml}${grammarHtml}${romajiHtml}</div>`;
+        const answerBlockHtml = (anyAnswerShown && (backHtml || exampleHtml || grammarHtml || romajiHtml))
+            ? `<hr class="anki-answer-divider">${backHtml}${exampleHtml}${grammarHtml}${romajiHtml}`
+            : '';
+
+        const revealBtnHtml = hasAnswerContent
+            ? `<div class="anki-reveal-wrap"><button type="button" id="anki-reveal-btn" class="anki-reveal-btn">${escapeHtml(ankiAnswerRevealed ? t('ankiHideAnswer') : t('ankiRevealAnswer'))}</button></div>`
+            : '';
+
+        cardContainer.innerHTML = `<div class="card anki-card">${sceneBadgeHtml}${audioRowHtml}${frontHtml}${answerBlockHtml}${revealBtnHtml}</div>`;
         cardCounter.textContent = `${currentIndex + 1} / ${displayList.length}`;
     }
 
@@ -976,7 +1047,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderAnkiCard(displayStateOverride);
             return;
         }
-        if (!displayList || displayList.length === 0) { cardContainer.innerHTML = `<p style="text-align: center;">${uiStrings.noWordsMessage[currentUiLang]}</p>`; cardCounter.textContent = '0 / 0'; return; } if (currentIndex >= displayList.length) { currentIndex = 0; } if (currentIndex < 0) { currentIndex = displayList.length - 1; } const wordData = displayList[currentIndex]; if (!wordData) { cardContainer.innerHTML = `<p style="text-align: center;">${uiStrings.noWordsMessage[currentUiLang]}</p>`; cardCounter.textContent = '0 / 0'; return; } const config = getLangConfig(); const displayState = displayStateOverride || { main: toggles.lang1.checked, trans1: toggles.lang2.checked, trans2: toggles.lang3.checked, exMain: toggles.ex1.checked, exTrans1: toggles.ex2.checked, exTrans2: toggles.ex3.checked }; const mainHTML = displayState.main ? `<div class="word-main">${escapeHtml(wordData[config.main.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.main.key] || '')}" data-lang="${config.main.langCode}">🔊</button></div>` : '<div style="min-height: 48px;"></div>'; const trans1HTML = displayState.trans1 ? `<div class="word-translation">${escapeHtml(wordData[config.trans1.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.key] || '')}" data-lang="${config.trans1.langCode}">🔊</button></div>` : ''; const trans2HTML = displayState.trans2 ? `<div class="word-translation">${escapeHtml(wordData[config.trans2.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.key] || '')}" data-lang="${config.trans2.langCode}">🔊</button></div>` : ''; const exMainHTML = displayState.exMain && wordData[config.main.exKey] ? `<div class="example">${config.main.prefix} ${escapeHtml(wordData[config.main.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.main.exKey])}" data-lang="${config.main.langCode}">🔊</button></div>` : ''; const exTrans1HTML = displayState.exTrans1 && wordData[config.trans1.exKey] ? `<div class="example">${config.trans1.prefix} ${escapeHtml(wordData[config.trans1.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.exKey])}" data-lang="${config.trans1.langCode}">🔊</button></div>` : ''; const exTrans2HTML = displayState.exTrans2 && wordData[config.trans2.exKey] ? `<div class="example">${config.trans2.prefix} ${escapeHtml(wordData[config.trans2.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.exKey])}" data-lang="${config.trans2.langCode}">🔊</button></div>` : ''; const cardHTML = ` <div class="card"> <div style="position: absolute; top: 15px; left: 15px; display: flex; gap: 10px;"> <button class="relation-button" id="similar-word-button" data-translate-key="similarWordButton"></button> <button class="relation-button" id="synonym-button" data-translate-key="synonymButton"></button> </div> ${mainHTML}${trans1HTML}${trans2HTML}${exMainHTML}${exTrans1HTML}${exTrans2HTML} </div>`; cardContainer.innerHTML = cardHTML; cardCounter.textContent = `${currentIndex + 1} / ${displayList.length}`; document.querySelector('[data-translate-key="similarWordButton"]').textContent = uiStrings.similarWordButton[currentUiLang]; document.querySelector('[data-translate-key="synonymButton"]').textContent = uiStrings.synonymButton[currentUiLang];
+        if (!displayList || displayList.length === 0) { cardContainer.innerHTML = `<p style="text-align: center;">${t('noWordsMessage')}</p>`; cardCounter.textContent = '0 / 0'; return; } if (currentIndex >= displayList.length) { currentIndex = 0; } if (currentIndex < 0) { currentIndex = displayList.length - 1; } const wordData = displayList[currentIndex]; if (!wordData) { cardContainer.innerHTML = `<p style="text-align: center;">${t('noWordsMessage')}</p>`; cardCounter.textContent = '0 / 0'; return; } const config = getLangConfig(); const displayState = displayStateOverride || { main: toggles.lang1.checked, trans1: toggles.lang2.checked, trans2: toggles.lang3.checked, exMain: toggles.ex1.checked, exTrans1: toggles.ex2.checked, exTrans2: toggles.ex3.checked }; const mainHTML = displayState.main ? `<div class="word-main">${escapeHtml(wordData[config.main.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.main.key] || '')}" data-lang="${config.main.langCode}">🔊</button></div>` : '<div style="min-height: 48px;"></div>'; const trans1HTML = displayState.trans1 ? `<div class="word-translation">${escapeHtml(wordData[config.trans1.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.key] || '')}" data-lang="${config.trans1.langCode}">🔊</button></div>` : ''; const trans2HTML = displayState.trans2 ? `<div class="word-translation">${escapeHtml(wordData[config.trans2.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.key] || '')}" data-lang="${config.trans2.langCode}">🔊</button></div>` : ''; const exMainHTML = displayState.exMain && wordData[config.main.exKey] ? `<div class="example">${config.main.prefix} ${escapeHtml(wordData[config.main.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.main.exKey])}" data-lang="${config.main.langCode}">🔊</button></div>` : ''; const exTrans1HTML = displayState.exTrans1 && wordData[config.trans1.exKey] ? `<div class="example">${config.trans1.prefix} ${escapeHtml(wordData[config.trans1.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.exKey])}" data-lang="${config.trans1.langCode}">🔊</button></div>` : ''; const exTrans2HTML = displayState.exTrans2 && wordData[config.trans2.exKey] ? `<div class="example">${config.trans2.prefix} ${escapeHtml(wordData[config.trans2.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.exKey])}" data-lang="${config.trans2.langCode}">🔊</button></div>` : ''; const cardHTML = ` <div class="card"> <div style="position: absolute; top: 15px; left: 15px; display: flex; gap: 10px;"> <button class="relation-button" id="similar-word-button" data-translate-key="similarWordButton"></button> <button class="relation-button" id="synonym-button" data-translate-key="synonymButton"></button> </div> ${mainHTML}${trans1HTML}${trans2HTML}${exMainHTML}${exTrans1HTML}${exTrans2HTML} </div>`; cardContainer.innerHTML = cardHTML; cardCounter.textContent = `${currentIndex + 1} / ${displayList.length}`; document.querySelector('[data-translate-key="similarWordButton"]').textContent = t('similarWordButton'); document.querySelector('[data-translate-key="synonymButton"]').textContent = t('synonymButton');
     }
 
     function renderCategoryFilter() {
@@ -985,7 +1056,7 @@ document.addEventListener('DOMContentLoaded', () => {
         allCategories.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
         const hasUncategorized = sourceList.some(word => !word.category || word.category.length === 0);
         let checkboxesHTML = '';
-        if (hasUncategorized) { checkboxesHTML += `<div class="category-item"><label><input type="checkbox" value="uncategorized" ${selectedCategories.includes('uncategorized') ? 'checked' : ''}> ${uiStrings.uncategorized[currentUiLang]}</label></div>`; }
+        if (hasUncategorized) { checkboxesHTML += `<div class="category-item"><label><input type="checkbox" value="uncategorized" ${selectedCategories.includes('uncategorized') ? 'checked' : ''}> ${t('uncategorized')}</label></div>`; }
         allCategories.forEach(category => { checkboxesHTML += `<div class="category-item"><label><input type="checkbox" value="${escapeHtml(category)}" ${selectedCategories.includes(category) ? 'checked' : ''}> ${escapeHtml(category)}</label></div>`; });
         categoryFilterList.innerHTML = checkboxesHTML;
     }
@@ -994,41 +1065,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (displayList.length === 0) return;
         const activeDeck = getActiveAnkiDeck();
         const card = displayList[currentIndex];
-        const isFrontHidden = !ankiToggles.front.checked;
-        switch (nextClickCount) {
-            case 0:
-                if (activeDeck && card) {
-                    const firstAudio = card.audioFiles && card.audioFiles[0];
-                    playAnkiAudio(activeDeck.id, firstAudio, card.frontPlain, 'ja-JP');
-                }
-                nextClickCount++;
-                break;
-            case 1:
-                if (isFrontHidden) {
-                    renderAnkiCard({ front: true, ruby: ankiToggles.ruby.checked, back: ankiToggles.back.checked, example: ankiToggles.example.checked, grammar: ankiToggles.grammar.checked, romaji: ankiToggles.romaji.checked });
-                } else {
-                    renderAnkiCard({ front: true, ruby: ankiToggles.ruby.checked, back: true, example: true, grammar: true, romaji: true });
-                }
-                nextClickCount++;
-                break;
-            case 2:
-                if (isFrontHidden) {
-                    renderAnkiCard({ front: true, ruby: ankiToggles.ruby.checked, back: true, example: true, grammar: true, romaji: true });
-                    nextClickCount++;
-                } else {
-                    stopActiveAudio();
-                    currentIndex = (currentIndex + 1) % displayList.length;
-                    nextClickCount = 0;
-                    renderAnkiCard();
-                }
-                break;
-            default:
-                stopActiveAudio();
-                currentIndex = (currentIndex + 1) % displayList.length;
-                nextClickCount = 0;
-                renderAnkiCard();
-                break;
+        if (!ankiAnswerRevealed) {
+            ankiAnswerRevealed = true;
+            renderAnkiCard();
+            if (activeDeck && card) {
+                const firstAudio = card.audioFiles && card.audioFiles[0];
+                playAnkiAudio(activeDeck.id, firstAudio, card.frontPlain, 'ja-JP');
+            }
+            return;
         }
+        stopActiveAudio();
+        currentIndex = (currentIndex + 1) % displayList.length;
+        ankiAnswerRevealed = false;
+        nextClickCount = 0;
+        renderAnkiCard();
     }
 
     function handleNextClick() {
@@ -1040,20 +1090,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     // --- Relation Functions ---
-    function findSimilarWords() { if (displayList.length === 0) return; const currentWord = displayList[currentIndex]; const config = getLangConfig(); const primaryKey = config.main.key; const currentValue = currentWord[primaryKey]; if (!currentValue) { relationModalResults.innerHTML = `<p>${uiStrings.noTranslationForSearch[currentUiLang]}</p>`; relationModal.classList.remove('hidden'); return; } const firstTerm = currentValue.split(/[.,;，、]/)[0].trim(); let results = []; if (primaryKey === "vietnamese") { const normalizedSearch = normalizeVietnamese(firstTerm); results = wordList.filter(word => { if (!word[primaryKey]) return false; const isOriginalWord = (word === currentWord); const isSimilarTone = normalizeVietnamese(word[primaryKey]) === normalizedSearch; return isOriginalWord || isSimilarTone; }); } else { const threshold = 2; results = wordList.filter(word => { if (!word[primaryKey]) return false; const isOriginalWord = (word === currentWord); const distance = levenshteinDistance(firstTerm.toLowerCase(), word[primaryKey].toLowerCase()); const isSimilarSpelling = (distance >= 0 && distance <= threshold); return isOriginalWord || isSimilarSpelling; }); } relationModalTitle.textContent = uiStrings.similarWordTitle[currentUiLang].replace('{word}', firstTerm); let resultsHTML = ''; if (results.length > 0) { const uniqueResults = [...new Map(results.map(item => [item[primaryKey], item])).values()]; uniqueResults.forEach(word => { resultsHTML += ` <div class="result-item"> <strong>${escapeHtml(word[primaryKey])}</strong> <button class="sound-button" data-text="${escapeHtml(word[primaryKey])}" data-lang="${config.main.langCode}">🔊</button> <br>${escapeHtml(word[config.trans1.key] || '')} / ${escapeHtml(word[config.trans2.key] || '')} </div>`; }); } else { resultsHTML = `<p>${uiStrings.noSimilarWords[currentUiLang]}</p>`; } relationModalResults.innerHTML = resultsHTML; relationModal.classList.remove('hidden'); }
-    function findSynonyms() { if (displayList.length === 0) return; const currentWord = displayList[currentIndex]; const config = getLangConfig(); const sourceTerms = new Set(); const trans1Value = currentWord[config.trans1.key]; const trans2Value = currentWord[config.trans2.key]; if (trans1Value) { trans1Value.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) sourceTerms.add(trimmed); }); } if (trans2Value) { trans2Value.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) sourceTerms.add(trimmed); }); } if (sourceTerms.size === 0) { relationModalResults.innerHTML = `<p>${uiStrings.noTranslationForSearch[currentUiLang]}</p>`; relationModal.classList.remove('hidden'); return; } const results = wordList.filter(word => { if (word === currentWord) return false; const targetTerms = new Set(); const targetTrans1 = word[config.trans1.key]; const targetTrans2 = word[config.trans2.key]; if (targetTrans1) { targetTrans1.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) targetTerms.add(trimmed); }); } if (targetTrans2) { targetTrans2.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) targetTerms.add(trimmed); }); } return [...sourceTerms].some(term => targetTerms.has(term)); }); relationModalTitle.textContent = uiStrings.synonymTitle[currentUiLang].replace('{word}', currentWord[config.main.key] || ''); let resultsHTML = ''; if (results.length > 0) { results.forEach(word => { resultsHTML += ` <div class="result-item"> <strong>${escapeHtml(word[config.main.key] || '')}</strong> <button class="sound-button" data-text="${escapeHtml(word[config.main.key] || '')}" data-lang="${config.main.langCode}">🔊</button> <br>${escapeHtml(word[config.trans1.key] || '')} / ${escapeHtml(word[config.trans2.key] || '')} </div>`; }); } else { resultsHTML = `<p>${uiStrings.noSynonyms[currentUiLang]}</p>`; } relationModalResults.innerHTML = resultsHTML; relationModal.classList.remove('hidden'); }
+    function findSimilarWords() { if (displayList.length === 0) return; const currentWord = displayList[currentIndex]; const config = getLangConfig(); const primaryKey = config.main.key; const currentValue = currentWord[primaryKey]; if (!currentValue) { relationModalResults.innerHTML = `<p>${t('noTranslationForSearch')}</p>`; relationModal.classList.remove('hidden'); return; } const firstTerm = currentValue.split(/[.,;，、]/)[0].trim(); let results = []; if (primaryKey === "vietnamese") { const normalizedSearch = normalizeVietnamese(firstTerm); results = wordList.filter(word => { if (!word[primaryKey]) return false; const isOriginalWord = (word === currentWord); const isSimilarTone = normalizeVietnamese(word[primaryKey]) === normalizedSearch; return isOriginalWord || isSimilarTone; }); } else { const threshold = 2; results = wordList.filter(word => { if (!word[primaryKey]) return false; const isOriginalWord = (word === currentWord); const distance = levenshteinDistance(firstTerm.toLowerCase(), word[primaryKey].toLowerCase()); const isSimilarSpelling = (distance >= 0 && distance <= threshold); return isOriginalWord || isSimilarSpelling; }); } relationModalTitle.textContent = t('similarWordTitle').replace('{word}', firstTerm); let resultsHTML = ''; if (results.length > 0) { const uniqueResults = [...new Map(results.map(item => [item[primaryKey], item])).values()]; uniqueResults.forEach(word => { resultsHTML += ` <div class="result-item"> <strong>${escapeHtml(word[primaryKey])}</strong> <button class="sound-button" data-text="${escapeHtml(word[primaryKey])}" data-lang="${config.main.langCode}">🔊</button> <br>${escapeHtml(word[config.trans1.key] || '')} / ${escapeHtml(word[config.trans2.key] || '')} </div>`; }); } else { resultsHTML = `<p>${t('noSimilarWords')}</p>`; } relationModalResults.innerHTML = resultsHTML; relationModal.classList.remove('hidden'); }
+    function findSynonyms() { if (displayList.length === 0) return; const currentWord = displayList[currentIndex]; const config = getLangConfig(); const sourceTerms = new Set(); const trans1Value = currentWord[config.trans1.key]; const trans2Value = currentWord[config.trans2.key]; if (trans1Value) { trans1Value.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) sourceTerms.add(trimmed); }); } if (trans2Value) { trans2Value.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) sourceTerms.add(trimmed); }); } if (sourceTerms.size === 0) { relationModalResults.innerHTML = `<p>${t('noTranslationForSearch')}</p>`; relationModal.classList.remove('hidden'); return; } const results = wordList.filter(word => { if (word === currentWord) return false; const targetTerms = new Set(); const targetTrans1 = word[config.trans1.key]; const targetTrans2 = word[config.trans2.key]; if (targetTrans1) { targetTrans1.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) targetTerms.add(trimmed); }); } if (targetTrans2) { targetTrans2.split(/[.,;，、]/).forEach(term => { const trimmed = term.trim(); if (trimmed) targetTerms.add(trimmed); }); } return [...sourceTerms].some(term => targetTerms.has(term)); }); relationModalTitle.textContent = t('synonymTitle').replace('{word}', currentWord[config.main.key] || ''); let resultsHTML = ''; if (results.length > 0) { results.forEach(word => { resultsHTML += ` <div class="result-item"> <strong>${escapeHtml(word[config.main.key] || '')}</strong> <button class="sound-button" data-text="${escapeHtml(word[config.main.key] || '')}" data-lang="${config.main.langCode}">🔊</button> <br>${escapeHtml(word[config.trans1.key] || '')} / ${escapeHtml(word[config.trans2.key] || '')} </div>`; }); } else { resultsHTML = `<p>${t('noSynonyms')}</p>`; } relationModalResults.innerHTML = resultsHTML; relationModal.classList.remove('hidden'); }
 
     // --- Review Mode (SRS & Quiz) ---
     function startAnkiSrsReview() {
         const activeDeck = getActiveAnkiDeck();
         if (!activeDeck || activeDeck.cards.length === 0) {
-            alert(uiStrings.noWordsMessage[currentUiLang]);
+            alert(t('noWordsMessage'));
             return;
         }
         const now = new Date();
         let srsReviewList = activeDeck.cards.filter(c => new Date(c.nextReviewDate || 0) <= now);
         if (srsReviewList.length === 0) {
-            alert(uiStrings.noSrsReviews[currentUiLang]);
+            alert(t('noSrsReviews'));
             return;
         }
         srsReviewList = shuffleArray(srsReviewList);
@@ -1067,13 +1117,13 @@ document.addEventListener('DOMContentLoaded', () => {
         reviewAnswerEl.classList.add('anki-review-answer');
         reviewQuestionEl.classList.toggle('hide-ruby', !ankiToggles.ruby.checked);
         reviewAnswerEl.classList.toggle('hide-ruby', !ankiToggles.ruby.checked);
-        reviewTitleEl.textContent = `${uiStrings.srsReviewTitle[currentUiLang]} (${activeDeck.name})`;
-        showAnswerButton.textContent = uiStrings.showAnswer[currentUiLang];
+        reviewTitleEl.textContent = `${t('srsReviewTitle')} (${activeDeck.name})`;
+        showAnswerButton.textContent = t('showAnswer');
 
         function renderAnkiSrsCard() {
             stopActiveAudio();
             if (srsCurrentIndex >= srsReviewList.length) {
-                reviewFeedbackEl.innerHTML = `<h3>${uiStrings.noSrsReviews[currentUiLang]}</h3>`;
+                reviewFeedbackEl.innerHTML = `<h3>${t('noSrsReviews')}</h3>`;
                 srsCardArea.classList.add('hidden');
                 reviewQuestionEl.innerHTML = '';
                 reviewQuestionEl.style.fontSize = '';
@@ -1132,8 +1182,8 @@ document.addEventListener('DOMContentLoaded', () => {
             showAnswerButton.classList.add('hidden');
             reviewAnswerEl.classList.remove('hidden');
             srsFeedbackButtons.classList.remove('hidden');
-            srsCorrectButton.textContent = uiStrings.correctButton[currentUiLang];
-            srsIncorrectButton.textContent = uiStrings.incorrectButton[currentUiLang];
+            srsCorrectButton.textContent = t('correctButton');
+            srsIncorrectButton.textContent = t('incorrectButton');
         };
         renderAnkiSrsCard();
     }
@@ -1141,14 +1191,14 @@ document.addEventListener('DOMContentLoaded', () => {
     function startAnkiQuiz() {
         const activeDeck = getActiveAnkiDeck();
         if (!activeDeck) {
-            alert(uiStrings.quizMinWordsAlert[currentUiLang]);
+            alert(t('quizMinWordsAlert'));
             showStudyScreen();
             return;
         }
         const validList = displayList.filter(c => (c.frontPlain || c.frontHtml) && c.backPlain);
         const uniqueAnswers = new Set(activeDeck.cards.map(c => c.backPlain).filter(Boolean));
         if (validList.length < 4 || uniqueAnswers.size < 4) {
-            alert(uiStrings.quizMinWordsAlert[currentUiLang]);
+            alert(t('quizMinWordsAlert'));
             showStudyScreen();
             return;
         }
@@ -1230,10 +1280,10 @@ document.addEventListener('DOMContentLoaded', () => {
         function showAnkiQuizResults() {
             stopActiveAudio();
             reviewQuestionEl.style.fontSize = '';
-            reviewQuestionEl.textContent = uiStrings.quizResultTitle[currentUiLang];
+            reviewQuestionEl.textContent = t('quizResultTitle');
             reviewChoicesEl.innerHTML = '';
             reviewCounterEl.textContent = '';
-            reviewFeedbackEl.innerHTML = `<h2>${uiStrings.quizResultBody[currentUiLang].replace('{total}', questionsAnswered).replace('{score}', quizScore)}</h2>`;
+            reviewFeedbackEl.innerHTML = `<h2>${t('quizResultBody').replace('{total}', questionsAnswered).replace('{score}', quizScore)}</h2>`;
         }
 
         reviewChoicesEl.onclick = checkAnkiQuizAnswer;
@@ -1248,16 +1298,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         reviewQuestionEl.classList.remove('anki-review-question', 'hide-ruby');
         reviewAnswerEl.classList.remove('anki-review-answer', 'hide-ruby');
-        let srsReviewList = []; const now = new Date(); srsReviewList = wordList.filter(word => new Date(word.nextReviewDate) <= now); if (srsReviewList.length === 0) { alert(uiStrings.noSrsReviews[currentUiLang]); return; } srsReviewList = shuffleArray(srsReviewList); let srsCurrentIndex = 0; studyModeWrapper.classList.add('hidden'); reviewContainer.classList.remove('hidden'); quizChoiceArea.classList.add('hidden'); srsCardArea.classList.remove('hidden'); reviewTitleEl.textContent = uiStrings.srsReviewTitle[currentUiLang]; showAnswerButton.textContent = uiStrings.showAnswer[currentUiLang]; function renderSrsCard() { if (srsCurrentIndex >= srsReviewList.length) { reviewFeedbackEl.innerHTML = `<h3>${uiStrings.noSrsReviews[currentUiLang]}</h3>`; srsCardArea.classList.add('hidden'); reviewQuestionEl.innerHTML = ''; reviewQuestionEl.style.fontSize = ''; reviewCounterEl.textContent = ''; return; } const wordData = srsReviewList[srsCurrentIndex]; const config = getLangConfig(); reviewCounterEl.textContent = `${srsCurrentIndex + 1} / ${srsReviewList.length}`; reviewQuestionEl.textContent = wordData[config.main.key] || ''; adjustElementFontSize(reviewQuestionEl); const answerHTML = ` <div class="word-translation">${escapeHtml(wordData[config.trans1.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.key] || '')}" data-lang="${config.trans1.langCode}">🔊</button></div> <div class="word-translation">${escapeHtml(wordData[config.trans2.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.key] || '')}" data-lang="${config.trans2.langCode}">🔊</button></div> ${wordData[config.main.exKey] ? `<div class="example">${config.main.prefix} ${escapeHtml(wordData[config.main.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.main.exKey])}" data-lang="${config.main.langCode}">🔊</button></div>` : ''} ${wordData[config.trans1.exKey] ? `<div class="example">${config.trans1.prefix} ${escapeHtml(wordData[config.trans1.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.exKey])}" data-lang="${config.trans1.langCode}">🔊</button></div>` : ''} ${wordData[config.trans2.exKey] ? `<div class="example">${config.trans2.prefix} ${escapeHtml(wordData[config.trans2.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.exKey])}" data-lang="${config.trans2.langCode}">🔊</button></div>` : ''} `; reviewAnswerEl.innerHTML = answerHTML; reviewAnswerEl.classList.add('hidden'); showAnswerButton.classList.remove('hidden'); srsFeedbackButtons.classList.add('hidden'); reviewFeedbackEl.innerHTML = ''; } function handleSrsFeedback(isCorrect) { const word = srsReviewList[srsCurrentIndex]; const nowDate = new Date(); if (isCorrect) { word.srsLevel = (word.srsLevel || 0) + 1; const intervalDays = srsIntervals[Math.min(word.srsLevel - 1, srsIntervals.length - 1)]; nowDate.setDate(nowDate.getDate() + intervalDays); } else { word.srsLevel = 1; nowDate.setDate(nowDate.getDate() + 1); } word.nextReviewDate = nowDate.toISOString(); saveData(); srsCurrentIndex++; renderSrsCard(); } srsCorrectButton.onclick = () => handleSrsFeedback(true); srsIncorrectButton.onclick = () => handleSrsFeedback(false); showAnswerButton.onclick = () => { showAnswerButton.classList.add('hidden'); reviewAnswerEl.classList.remove('hidden'); srsFeedbackButtons.classList.remove('hidden'); srsCorrectButton.textContent = uiStrings.correctButton[currentUiLang]; srsIncorrectButton.textContent = uiStrings.incorrectButton[currentUiLang]; }; renderSrsCard();
+        let srsReviewList = []; const now = new Date(); srsReviewList = wordList.filter(word => new Date(word.nextReviewDate) <= now); if (srsReviewList.length === 0) { alert(t('noSrsReviews')); return; } srsReviewList = shuffleArray(srsReviewList); let srsCurrentIndex = 0; studyModeWrapper.classList.add('hidden'); reviewContainer.classList.remove('hidden'); quizChoiceArea.classList.add('hidden'); srsCardArea.classList.remove('hidden'); reviewTitleEl.textContent = t('srsReviewTitle'); showAnswerButton.textContent = t('showAnswer'); function renderSrsCard() { if (srsCurrentIndex >= srsReviewList.length) { reviewFeedbackEl.innerHTML = `<h3>${t('noSrsReviews')}</h3>`; srsCardArea.classList.add('hidden'); reviewQuestionEl.innerHTML = ''; reviewQuestionEl.style.fontSize = ''; reviewCounterEl.textContent = ''; return; } const wordData = srsReviewList[srsCurrentIndex]; const config = getLangConfig(); reviewCounterEl.textContent = `${srsCurrentIndex + 1} / ${srsReviewList.length}`; reviewQuestionEl.textContent = wordData[config.main.key] || ''; adjustElementFontSize(reviewQuestionEl); const answerHTML = ` <div class="word-translation">${escapeHtml(wordData[config.trans1.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.key] || '')}" data-lang="${config.trans1.langCode}">🔊</button></div> <div class="word-translation">${escapeHtml(wordData[config.trans2.key] || '')}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.key] || '')}" data-lang="${config.trans2.langCode}">🔊</button></div> ${wordData[config.main.exKey] ? `<div class="example">${config.main.prefix} ${escapeHtml(wordData[config.main.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.main.exKey])}" data-lang="${config.main.langCode}">🔊</button></div>` : ''} ${wordData[config.trans1.exKey] ? `<div class="example">${config.trans1.prefix} ${escapeHtml(wordData[config.trans1.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans1.exKey])}" data-lang="${config.trans1.langCode}">🔊</button></div>` : ''} ${wordData[config.trans2.exKey] ? `<div class="example">${config.trans2.prefix} ${escapeHtml(wordData[config.trans2.exKey])}<button class="sound-button" data-text="${escapeHtml(wordData[config.trans2.exKey])}" data-lang="${config.trans2.langCode}">🔊</button></div>` : ''} `; reviewAnswerEl.innerHTML = answerHTML; reviewAnswerEl.classList.add('hidden'); showAnswerButton.classList.remove('hidden'); srsFeedbackButtons.classList.add('hidden'); reviewFeedbackEl.innerHTML = ''; } function handleSrsFeedback(isCorrect) { const word = srsReviewList[srsCurrentIndex]; const nowDate = new Date(); if (isCorrect) { word.srsLevel = (word.srsLevel || 0) + 1; const intervalDays = srsIntervals[Math.min(word.srsLevel - 1, srsIntervals.length - 1)]; nowDate.setDate(nowDate.getDate() + intervalDays); } else { word.srsLevel = 1; nowDate.setDate(nowDate.getDate() + 1); } word.nextReviewDate = nowDate.toISOString(); saveData(); srsCurrentIndex++; renderSrsCard(); } srsCorrectButton.onclick = () => handleSrsFeedback(true); srsIncorrectButton.onclick = () => handleSrsFeedback(false); showAnswerButton.onclick = () => { showAnswerButton.classList.add('hidden'); reviewAnswerEl.classList.remove('hidden'); srsFeedbackButtons.classList.remove('hidden'); srsCorrectButton.textContent = t('correctButton'); srsIncorrectButton.textContent = t('incorrectButton'); }; renderSrsCard();
     }
     function showQuizMode() {
         if (quizTimerId) { clearTimeout(quizTimerId); quizTimerId = null; }
-        if (displayList.length < 4) { alert(uiStrings.quizMinWordsAlert[currentUiLang]); return; }
+        if (displayList.length < 4) { alert(t('quizMinWordsAlert')); return; }
         studyModeWrapper.classList.add('hidden');
         reviewContainer.classList.remove('hidden');
         srsCardArea.classList.add('hidden');
         quizChoiceArea.classList.remove('hidden');
-        reviewTitleEl.textContent = uiStrings.quizTitle[currentUiLang];
+        reviewTitleEl.textContent = t('quizTitle');
         if (isAnkiMode()) {
             startAnkiQuiz();
         } else {
@@ -1280,7 +1330,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const validList = displayList.filter(w => w[questionLangKey] && w[answerLangKey]);
         if (validList.length < 4) {
-            alert(uiStrings.quizMinWordsAlert[currentUiLang]);
+            alert(t('quizMinWordsAlert'));
             showStudyScreen();
             return;
         }
@@ -1361,11 +1411,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         function showQuizResults() {
             reviewQuestionEl.style.fontSize = '';
-            reviewQuestionEl.textContent = uiStrings.quizResultTitle[currentUiLang];
+            reviewQuestionEl.textContent = t('quizResultTitle');
             reviewChoicesEl.innerHTML = '';
             reviewCounterEl.textContent = '';
             const total = questionsAnswered;
-            reviewFeedbackEl.innerHTML = `<h2>${uiStrings.quizResultBody[currentUiLang].replace('{total}', total).replace('{score}', quizScore)}</h2>`;
+            reviewFeedbackEl.innerHTML = `<h2>${t('quizResultBody').replace('{total}', total).replace('{score}', quizScore)}</h2>`;
         }
         
         reviewChoicesEl.onclick = checkMultipleChoiceAnswer;
@@ -1381,7 +1431,8 @@ document.addEventListener('DOMContentLoaded', () => {
         closeInfoModalButton.addEventListener('click', () => infoModal.classList.add('hidden'));
         infoModal.addEventListener('click', (e) => { if (e.target === infoModal) { infoModal.classList.add('hidden'); } });
         langSelect.addEventListener('change', (event) => { setUiLanguage(event.target.value); saveData(); });
-        prevCardButton.addEventListener('click', () => { if (displayList.length > 0) { stopActiveAudio(); currentIndex = (currentIndex - 1 + displayList.length) % displayList.length; nextClickCount = 0; renderCard(); } });
+        if (homeLangSelect) homeLangSelect.addEventListener('change', (event) => { setUiLanguage(event.target.value); saveData(); });
+        prevCardButton.addEventListener('click', () => { if (displayList.length > 0) { stopActiveAudio(); currentIndex = (currentIndex - 1 + displayList.length) % displayList.length; ankiAnswerRevealed = false; nextClickCount = 0; renderCard(); } });
         nextCardButton.addEventListener('click', handleNextClick);
         categoryFilterButton.addEventListener('click', (e) => { e.stopPropagation(); categoryFilterList.classList.toggle('hidden'); });
         categoryFilterList.addEventListener('click', (e) => e.stopPropagation());
@@ -1438,6 +1489,11 @@ document.addEventListener('DOMContentLoaded', () => {
         cardContainer.addEventListener('click', (e) => {
             if (e.target.id === 'anki-empty-import-btn') {
                 ankiFileInput.click();
+                return;
+            }
+            if (e.target.id === 'anki-reveal-btn') {
+                ankiAnswerRevealed = !ankiAnswerRevealed;
+                renderAnkiCard();
                 return;
             }
             const ankiAudioBtn = e.target.closest('.anki-audio-btn');

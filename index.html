@@ -3,40 +3,78 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>多言語学習アプリ</title>
+    <title>Slow Japanese Listening | Audio Flashcards &amp; SRS</title>
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#8B4513"/>
+    <meta name="theme-color" content="#2563eb"/>
 </head>
 <body>
 
     <div id="mode-selection-container">
-        <div class="panel">
-            <h2 data-translate-key="modeSelectTitle">学習モードを選択してください</h2>
-            <p data-translate-key="modeSelectPrompt">何を学びたいですか？</p>
-            <div class="mode-buttons">
-                <button class="mode-button" data-mode="vi"><span class="flag">🇻🇳</span> <strong data-translate-key="modeVi">ベトナム語</strong> <small data-translate-key="modeViSub">（日本語・英語話者向け）</small></button>
-                <button class="mode-button" data-mode="ja"><span class="flag">🇯🇵</span> <strong data-translate-key="modeJa">日本語</strong> <small data-translate-key="modeJaSub">（ベトナム語・英語話者向け）</small></button>
-                <button class="mode-button" data-mode="en"><span class="flag">🇬🇧</span> <strong data-translate-key="modeEn">英語</strong> <small data-translate-key="modeEnSub">（ベトナム語・日本語話者向け）</small></button>
-                <button class="mode-button mode-button-anki" data-mode="anki"><span class="flag">📦</span> <strong data-translate-key="modeAnki">Ankiデッキ</strong> <small data-translate-key="modeAnkiSub">（.apkgファイルを読み込んで学習）</small></button>
+        <div class="panel home-panel">
+            <div class="home-top-bar">
+                <span class="yt-channel-pill">▶ YouTube Official</span>
+                <div class="home-lang-wrap">
+                    <label for="home-lang-select" data-translate-key="languageLabel">言語:</label>
+                    <select id="home-lang-select" class="lang-select-box"></select>
+                </div>
+            </div>
+
+            <div class="brand-hero">
+                <div class="brand-logo">🎧</div>
+                <div class="brand-text">
+                    <h2 data-translate-key="modeSelectTitle">Slow Japanese Listening</h2>
+                    <p data-translate-key="modeSelectPrompt">YouTubeチャンネル公式・音声付きフラッシュカード学習アプリ</p>
+                </div>
+            </div>
+
+            <div class="main-mode-section">
+                <button class="mode-button mode-button-anki mode-button-hero" data-mode="anki">
+                    <div class="hero-btn-top">
+                        <span class="main-badge" data-translate-key="mainSectionBadge">MAIN</span>
+                        <span class="flag">🎧</span>
+                    </div>
+                    <strong data-translate-key="modeAnki">Ankiデッキ学習（メイン）</strong>
+                    <small data-translate-key="modeAnkiSub">チャンネルの動画デッキ（.apkg）を音声付きフラッシュカード＆SRSで復習</small>
+                </button>
+            </div>
+
+            <div class="member-promo-box">
+                <div class="member-promo-title" data-translate-key="memberPromoTitle">👑 Level 3（Sensei Circle）メンバー特典</div>
+                <p class="member-promo-body" data-translate-key="memberPromoBody">YouTubeメンバーシップのレベル3に入れば、新しい動画の語彙や文のAnkiデッキセットも毎回ダウンロードしてこのアプリで学習できます！</p>
+                <div class="member-promo-actions">
+                    <a href="https://www.youtube.com/@SlowJapaneseKaiwa/join" target="_blank" rel="noopener" class="promo-btn promo-btn-primary" data-translate-key="memberJoinBtn">Level 3に参加する</a>
+                    <a href="https://slowjapaneselistening.github.io/japaneselearner/" target="_blank" rel="noopener" class="promo-btn promo-btn-secondary" data-translate-key="memberPortalBtn">会員ポータルを開く</a>
+                </div>
+            </div>
+
+            <div class="bonus-section">
+                <div class="bonus-section-title" data-translate-key="bonusSectionTitle">🎁 おまけ：みんなの日本語 語彙フラッシュカード</div>
+                <div class="mode-buttons bonus-mode-buttons">
+                    <button class="mode-button bonus-mode-btn" data-mode="ja"><span class="flag">🇯🇵</span> <strong data-translate-key="modeJa">日本語</strong> <small data-translate-key="modeJaSub">（ベトナム語・英語話者向け）</small></button>
+                    <button class="mode-button bonus-mode-btn" data-mode="vi"><span class="flag">🇻🇳</span> <strong data-translate-key="modeVi">ベトナム語</strong> <small data-translate-key="modeViSub">（日本語・英語話者向け）</small></button>
+                    <button class="mode-button bonus-mode-btn" data-mode="en"><span class="flag">🇬🇧</span> <strong data-translate-key="modeEn">英語</strong> <small data-translate-key="modeEnSub">（ベトナム語・日本語話者向け）</small></button>
+                </div>
             </div>
         </div>
     </div>
 
     <div id="study-mode-wrapper" class="hidden">
         <header>
-            <h1 data-translate-key="appTitle">多言語学習</h1>
-            <button id="info-button" title="アプリについて" data-translate-key="infoButton">ℹ️ アプリについて</button>
+            <div class="header-brand">
+                <span class="header-logo">🎧</span>
+                <div class="header-brand-text">
+                    <h1 data-translate-key="appTitle">Slow Japanese Listening</h1>
+                    <div class="header-subtitle" data-translate-key="appSubTitle">音声付きフラッシュカード ＆ SRS学習アプリ</div>
+                </div>
+            </div>
             <div class="header-controls">
                 <div id="language-selector">
                     <label for="lang-select" data-translate-key="languageLabel">言語:</label>
-                    <select id="lang-select">
-                        <option value="ja">日本語</option>
-                        <option value="en">English</option>
-                        <option value="vi">Tiếng Việt</option>
-                    </select>
+                    <select id="lang-select" class="lang-select-box"></select>
                 </div>
-                <button id="change-mode-button" data-translate-key="changeModeButton">モード変更</button>
+                <button id="info-button" title="アプリについて" data-translate-key="infoButton">ℹ️ 使い方</button>
+                <button id="change-mode-button" data-translate-key="changeModeButton">ホーム</button>
             </div>
         </header>
 
@@ -70,11 +108,11 @@
                     <div class="control-group">
                         <label><input type="checkbox" id="anki-toggle-front" checked> <span data-translate-key="ankiFront">表面（日本語）</span></label>
                         <label><input type="checkbox" id="anki-toggle-ruby" checked> <span data-translate-key="ankiRuby">ふりがな</span></label>
-                        <label><input type="checkbox" id="anki-toggle-back" checked> <span data-translate-key="ankiBack">裏面（訳）</span></label>
+                        <label><input type="checkbox" id="anki-toggle-back"> <span data-translate-key="ankiBack">裏面（訳）</span></label>
                     </div>
                     <div class="control-group">
-                        <label><input type="checkbox" id="anki-toggle-example" checked> <span data-translate-key="ankiExample">例文</span></label>
-                        <label><input type="checkbox" id="anki-toggle-grammar" checked> <span data-translate-key="ankiGrammar">文法・解説</span></label>
+                        <label><input type="checkbox" id="anki-toggle-example"> <span data-translate-key="ankiExample">例文</span></label>
+                        <label><input type="checkbox" id="anki-toggle-grammar"> <span data-translate-key="ankiGrammar">文法・解説</span></label>
                         <label><input type="checkbox" id="anki-toggle-romaji"> <span data-translate-key="ankiRomaji">ローマ字</span></label>
                     </div>
                 </div>
@@ -105,6 +143,15 @@
                 <button id="start-quiz-button" data-translate-key="startQuizButton">このリストでクイズ</button>
             </div>
         </div>
+
+        <footer class="channel-footer panel">
+            <div class="footer-promo-text" data-translate-key="memberPromoBody">YouTubeメンバーシップのレベル3に入れば、新しい動画の語彙や文のAnkiデッキセットも毎回ダウンロードしてこのアプリで学習できます！</div>
+            <div class="footer-links">
+                <a href="https://www.youtube.com/@SlowJapaneseKaiwa" target="_blank" rel="noopener">▶ YouTube: Slow Japanese Listening</a>
+                <a href="https://www.youtube.com/@SlowJapaneseKaiwa/join" target="_blank" rel="noopener" data-translate-key="memberJoinBtn">Level 3に参加する</a>
+                <a href="https://slowjapaneselistening.github.io/japaneselearner/" target="_blank" rel="noopener" data-translate-key="memberPortalBtn">会員ポータルを開く</a>
+            </div>
+        </footer>
     </div>
 
     <div id="review-mode-container" class="hidden">
@@ -146,6 +193,7 @@
 
     <script src="./lib/jszip.min.js"></script>
     <script src="./lib/sql-wasm.js"></script>
+    <script src="./i18n.js"></script>
     <script src="script.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
