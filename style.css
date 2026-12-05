@@ -378,7 +378,7 @@ main { width: 100%; max-width: 640px; }
     box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
     border: 1px solid var(--border);
     position: relative;
-    min-height: 280px;
+    height: 360px;
     box-sizing: border-box;
     overflow-y: auto;
 }
@@ -388,7 +388,21 @@ main { width: 100%; max-width: 640px; }
 .sound-button { font-size: 0.95em; border: none; background-color: var(--brand-primary); color: white; border-radius: 50%; cursor: pointer; width: 32px; height: 32px; line-height: 32px; text-align: center; padding: 0; margin-left: 8px; vertical-align: middle; display: inline-block; }
 
 /* --- Navigation & Review --- */
-#navigation-controls { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+#navigation-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 14px;
+    position: sticky;
+    bottom: 8px;
+    z-index: 30;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(6px);
+    padding: 10px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
 #prev-card-button, #next-card-button {
     padding: 11px 22px;
     font-size: 0.95em;
@@ -476,7 +490,7 @@ main { width: 100%; max-width: 640px; }
 .anki-empty-state p { margin: 0 0 16px; line-height: 1.6; font-size: 0.95em; }
 .anki-empty-import-btn { padding: 12px 22px; font-size: 0.95em; font-weight: 700; background-color: var(--brand-primary); color: white; border: none; border-radius: 10px; cursor: pointer; }
 
-.card.anki-card { padding-top: 20px; height: auto; min-height: 270px; max-height: none; display: flex; flex-direction: column; }
+.card.anki-card { padding-top: 20px; height: 360px; min-height: 360px; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; }
 .anki-meta-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .anki-scene-badge { display: inline-block; font-size: 0.78em; font-weight: 700; color: #1d4ed8; background-color: #eff6ff; border: 1px solid #dbeafe; padding: 4px 10px; border-radius: 999px; }
 .anki-audio-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
@@ -523,6 +537,7 @@ main { width: 100%; max-width: 640px; }
     .anki-deck-header { flex-direction: column; align-items: stretch; }
     .anki-deck-header select { width: 100%; }
     .anki-front-jp { font-size: 1.45em; }
+    .card, .card.anki-card { height: 380px; min-height: 380px; max-height: 380px; }
     #review-choices { grid-template-columns: 1fr; }
     .choice-button { font-size: 1.5em; }
 }
