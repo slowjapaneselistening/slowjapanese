@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多言語学習アプリ</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#8B4513"/>
+</head>
+<body>
+
+    <div id="mode-selection-container">
+        <div class="panel">
+            <h2 data-translate-key="modeSelectTitle">学習モードを選択してください</h2>
+            <p data-translate-key="modeSelectPrompt">何を学びたいですか？</p>
+            <div class="mode-buttons">
+                <button class="mode-button" data-mode="vi"><span class="flag">🇻🇳</span> <strong data-translate-key="modeVi">ベトナム語</strong> <small data-translate-key="modeViSub">（日本語・英語話者向け）</small></button>
+                <button class="mode-button" data-mode="ja"><span class="flag">🇯🇵</span> <strong data-translate-key="modeJa">日本語</strong> <small data-translate-key="modeJaSub">（ベトナム語・英語話者向け）</small></button>
+                <button class="mode-button" data-mode="en"><span class="flag">🇬🇧</span> <strong data-translate-key="modeEn">英語</strong> <small data-translate-key="modeEnSub">（ベトナム語・日本語話者向け）</small></button>
+                <button class="mode-button mode-button-anki" data-mode="anki"><span class="flag">📦</span> <strong data-translate-key="modeAnki">Ankiデッキ</strong> <small data-translate-key="modeAnkiSub">（.apkgファイルを読み込んで学習）</small></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="study-mode-wrapper" class="hidden">
+        <header>
+            <h1 data-translate-key="appTitle">多言語学習</h1>
+            <button id="info-button" title="アプリについて" data-translate-key="infoButton">ℹ️ アプリについて</button>
+            <div class="header-controls">
+                <div id="language-selector">
+                    <label for="lang-select" data-translate-key="languageLabel">言語:</label>
+                    <select id="lang-select">
+                        <option value="ja">日本語</option>
+                        <option value="en">English</option>
+                        <option value="vi">Tiếng Việt</option>
+                    </select>
+                </div>
+                <button id="change-mode-button" data-translate-key="changeModeButton">モード変更</button>
+            </div>
+        </header>
+
+        <div id="anki-deck-panel" class="panel hidden">
+            <div class="anki-deck-header">
+                <label for="anki-deck-select" data-translate-key="ankiDeckLabel">デッキ:</label>
+                <select id="anki-deck-select"></select>
+                <button id="anki-import-button" type="button" data-translate-key="ankiImportButton">📥 .apkg読み込み</button>
+                <button id="anki-delete-deck-button" type="button" data-translate-key="ankiDeleteDeckButton">🗑️ 削除</button>
+                <input type="file" id="anki-file-input" accept=".apkg" multiple class="hidden">
+            </div>
+            <div id="anki-status-message" class="anki-status hidden"></div>
+        </div>
+
+        <div id="view-controls" class="panel">
+            <button id="toggle-display-button" data-translate-key="displayToggleTitle">表示切り替え</button>
+            <div id="display-toggles-container" class="hidden">
+                <div id="normal-display-toggles" class="control-group-wrapper">
+                    <div class="control-group">
+                        <label><input type="checkbox" id="toggle-lang1" checked> <span data-translate-key="mainLang">主言語</span></label>
+                        <label><input type="checkbox" id="toggle-lang2" checked> <span data-translate-key="trans1">訳1</span></label>
+                        <label><input type="checkbox" id="toggle-lang3" checked> <span data-translate-key="trans2">訳2</span></label>
+                    </div>
+                    <div class="control-group">
+                        <label><input type="checkbox" id="toggle-ex1"> <span data-translate-key="mainLangEx">主言語例文</span></label>
+                        <label><input type="checkbox" id="toggle-ex2"> <span data-translate-key="trans1Ex">訳1例文</span></label>
+                        <label><input type="checkbox" id="toggle-ex3"> <span data-translate-key="trans2Ex">訳2例文</span></label>
+                    </div>
+                </div>
+                <div id="anki-display-toggles" class="control-group-wrapper hidden">
+                    <div class="control-group">
+                        <label><input type="checkbox" id="anki-toggle-front" checked> <span data-translate-key="ankiFront">表面（日本語）</span></label>
+                        <label><input type="checkbox" id="anki-toggle-ruby" checked> <span data-translate-key="ankiRuby">ふりがな</span></label>
+                        <label><input type="checkbox" id="anki-toggle-back" checked> <span data-translate-key="ankiBack">裏面（訳）</span></label>
+                    </div>
+                    <div class="control-group">
+                        <label><input type="checkbox" id="anki-toggle-example" checked> <span data-translate-key="ankiExample">例文</span></label>
+                        <label><input type="checkbox" id="anki-toggle-grammar" checked> <span data-translate-key="ankiGrammar">文法・解説</span></label>
+                        <label><input type="checkbox" id="anki-toggle-romaji"> <span data-translate-key="ankiRomaji">ローマ字</span></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <main>
+            <div id="controls-panel" class="panel">
+                <div class="control-item" id="category-filter-wrapper">
+                    <button id="category-filter-button" data-translate-key="categoryFilterButton">カテゴリ</button>
+                    <div id="category-filter-list" class="hidden"></div>
+                </div>
+                <div class="control-item">
+                    <label><input type="checkbox" id="shuffle-checkbox"> <span data-translate-key="shuffle">ランダム表示</span></label>
+                </div>
+            </div>
+            <div id="flashcard-container"></div>
+            <div id="navigation-controls">
+                <button id="prev-card-button" data-translate-key="prevButton">前へ</button>
+                <span id="card-counter">0 / 0</span>
+                <button id="next-card-button" data-translate-key="nextButton">次へ</button>
+            </div>
+        </main>
+        
+        <div id="review-settings" class="panel">
+             <div id="review-starter">
+                <button id="start-srs-review-button" data-translate-key="startSrsReviewButton">今日の復習 (SRS)</button>
+                <button id="start-quiz-button" data-translate-key="startQuizButton">このリストでクイズ</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="review-mode-container" class="hidden">
+        <div id="review-panel" class="panel">
+            <h3 id="review-title">復習モード</h3>
+            <span id="review-counter"></span><hr>
+            <div id="review-question"></div>
+            <div id="quiz-choice-area"><div id="review-choices"></div></div>
+            <div id="srs-card-area">
+                <div id="review-answer" class="hidden"></div>
+                <div id="review-controls">
+                    <button id="show-answer-button">答えを見る</button>
+                    <div id="srs-feedback-buttons" class="hidden">
+                        <button id="srs-incorrect-button">不正解</button>
+                        <button id="srs-correct-button">正解</button>
+                    </div>
+                </div>
+            </div>
+            <div id="review-feedback"></div>
+            <button id="exit-review-button" data-translate-key="exitReviewButton">復習を終了する</button>
+        </div>
+    </div>
+
+    <div id="relation-modal" class="hidden">
+        <div id="relation-modal-content" class="panel">
+            <h2 id="relation-modal-title"></h2>
+            <div id="relation-modal-results"></div>
+            <button id="close-relation-modal-button" data-translate-key="closeButton">閉じる</button>
+        </div>
+    </div>
+
+    <div id="info-modal" class="hidden">
+        <div id="info-modal-content" class="panel">
+            <h2 data-translate-key="infoModalTitle"></h2>
+            <div id="info-modal-body" data-translate-key-html="infoModalBody"></div>
+            <button id="close-info-modal-button" data-translate-key="closeButton">閉じる</button>
+        </div>
+    </div>
+
+    <script src="./lib/jszip.min.js"></script>
+    <script src="./lib/sql-wasm.js"></script>
+    <script src="script.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js');
+            });
+        }
+    </script>
+</body>
+</html>
