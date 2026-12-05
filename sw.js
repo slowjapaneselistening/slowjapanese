@@ -1,4 +1,4 @@
-const CACHE_NAME = 'slow-japanese-study-v6';
+const CACHE_NAME = 'slow-japanese-study-v7';
 const urlsToCache = [
   './',
   './index.html',
